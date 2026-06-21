@@ -12,6 +12,8 @@ export async function middleware(request: NextRequest) {
 		const authToken = request.cookies.get('authToken')?.value
 		const refreshToken = request.cookies.get('refreshToken')?.value
 		const expiryDate = request.cookies.get('tokenExpiryDate')?.value
+		const nextPath = pathname === '/' ? '/todo' : pathname
+
 		if (shouldSkipAuth) {
 			return NextResponse.next({
 				headers: requestHeaders
@@ -20,7 +22,7 @@ export async function middleware(request: NextRequest) {
 		if (!refreshToken) {
 			if (!shouldSkipAuth) {
 				return NextResponse.redirect(
-					new URL(`/login?next=${pathname}`, request.url)
+					new URL(`/login?next=${nextPath}`, request.url)
 				)
 			}
 			return NextResponse.next()
@@ -31,7 +33,7 @@ export async function middleware(request: NextRequest) {
 		if (
 			!authToken ||
 			new Date(expiryDate || '').getTime() - new Date().getTime() <=
-				1000 * 60 * 30
+			1000 * 60 * 30
 		) {
 			const refreshedTokens = await handleRefreshToken(refreshToken)
 			if (
@@ -40,7 +42,7 @@ export async function middleware(request: NextRequest) {
 				!refreshedTokens.refreshToken
 			) {
 				return NextResponse.redirect(
-					new URL(`/login?next=${pathname}`, request.url)
+					new URL(`/login?next=${nextPath}`, request.url)
 				)
 			}
 			const tokenSplit = JSON.parse(

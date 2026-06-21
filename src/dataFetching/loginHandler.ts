@@ -3,8 +3,8 @@
 import { cookies } from 'next/headers'
 import { API_URL } from './api.config'
 
-function handleLogin(username: string, password: string) {
-	return fetch(`${API_URL}/login`, {
+async function handleLogin(username: string, password: string) {
+	return fetch(`${API_URL}/auth/login`, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json'
@@ -28,46 +28,49 @@ export async function handleRefreshToken(refreshToken: string) {
 	}).then((res) => res.json())
 }
 
-async function setTokensAsCookie(token: string, refreshToken: string) {
+async function setTokensAsCookie(token: string, refreshToken: string , userId : number ) {
 	const nextCookies = await cookies()
-	const decodedToken = JSON.parse(
-		Buffer.from(token.split('.')[1], 'base64').toString('utf-8')
-	)
-	const expiryDate = new Date(decodedToken.exp * 1000)
-	const refreshDecodedToken = JSON.parse(
-		Buffer.from(refreshToken.split('.')[1], 'base64').toString('utf-8')
-	)
-	const refreshExpiryDate = new Date(refreshDecodedToken.exp * 1000)
+	const oneDayMs = 24 * 60 * 60 * 1000
+	const expiryDate = new Date(Date.now() + oneDayMs)
+
 	nextCookies.set('authToken', token, {
 		path: '/',
 		httpOnly: true,
-		maxAge: expiryDate.getTime() - Date.now()
+		maxAge: oneDayMs
 	})
 	nextCookies.set('refreshToken', refreshToken, {
 		path: '/',
 		httpOnly: true,
-		maxAge: refreshExpiryDate.getTime() - Date.now()
+		maxAge: oneDayMs
 	})
 	nextCookies.set('tokenExpiryDate', expiryDate.toISOString(), {
 		path: '/',
 		httpOnly: true,
-		maxAge: expiryDate.getTime() - Date.now()
+		maxAge: oneDayMs
 	})
+
+	nextCookies.set('userId', userId.toString(), {
+    path: '/',
+    httpOnly: false,
+    maxAge: oneDayMs
+  })
 	return
 }
 
 export async function login(username: string, password: string) {
 	const loginRes = await handleLogin(username, password)
 	if (
-		loginRes.status.error ||
-		!loginRes.result.accessToken ||
-		!loginRes.result.refreshToken
+		!loginRes ||
+		loginRes.status?.error ||
+		!loginRes.result?.accessToken ||
+		!loginRes.result?.refreshToken
 	) {
-		return { error: true, message: loginRes.message }
+		return { error: true, message: loginRes?.message || 'Login failed' }
 	}
 	await setTokensAsCookie(
 		loginRes.result.accessToken,
-		loginRes.result.refreshToken
+		loginRes.result.refreshToken,
+		loginRes.result.userId  
 	)
 	return {
 		token: loginRes.result.accessToken,
@@ -84,7 +87,7 @@ export async function getAuthToken() {
 	if (
 		!tokenCookie ||
 		new Date(expiryDateCookie?.value || '').getTime() - new Date().getTime() <=
-			1000 * 60 * 30
+		1000 * 60 * 30
 	) {
 		const refreshedTokens = await handleRefreshToken(
 			refreshTokenCookie?.value || ''
@@ -96,7 +99,8 @@ export async function getAuthToken() {
 		}
 		await setTokensAsCookie(
 			refreshedTokens.accessToken,
-			refreshedTokens.refreshToken
+			refreshedTokens.refreshToken,
+			refreshedTokens.result.userId  
 		)
 		return {
 			token: refreshedTokens.accessToken,

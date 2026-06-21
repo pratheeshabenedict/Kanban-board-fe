@@ -1,7 +1,5 @@
-'use server'
+import { redirect } from 'next/navigation'
 
 export default async function Home() {
-	return <div>Test</div>
+  redirect('/todo')
 }
-
-// add onClick without "use client" to test error boundary
